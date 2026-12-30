@@ -106,8 +106,10 @@ body{background:linear-gradient(165deg,transparent 72%,#3dffa62e 72.3%,transpare
 <form id="wiz" hidden>
 <h2>Nuevo torneo</h2>
 <input name="n" placeholder="Nombre del torneo" maxlength="40" required>
-<label>Formato<select name="f"><option value="liga">Liga</option><option value="liga+">Liga + eliminación</option><option value="grupos">Fase de grupos</option><option value="grupos+" selected>Grupos + eliminación</option><option value="elim">Eliminación directa</option></select></label>
+<label>Formato<select name="f"><option value="liga">Liga</option><option value="liga+">Liga / fase de liga + eliminación</option><option value="grupos">Fase de grupos</option><option value="grupos+" selected>Grupos + eliminación</option><option value="elim">Eliminación directa</option></select></label>
 <label>Ida y vuelta<select name="iv"></select></label>
+<label data-f="liga">Partidos por equipo<select name="k"><option value="0">Todos contra todos</option><option value="4">4 (fase de liga)</option><option value="6">6 (fase de liga)</option><option value="8">8 (fase de liga)</option></select></label>
+<label data-f="liga">Europa League (los 8 siguientes)<input name="uel" type="checkbox"></label>
 <label>Tiempo extra<select name="ext"></select></label>
 <label>Penales<select name="pen"></select></label>
 <label>Participantes<select name="c"></select></label>
@@ -461,7 +463,9 @@ function plan(){
   for(let v=2;v<=64;v++){
     if(f==="elim"&&(v&(v-1)))continue;
     if(f==="grupos"&&![...Array(v).keys()].some(d=>d>1&&d<v&&v%d===0))continue;
-    if(f==="liga"&&v*(v-1)/2*(has("g")?2:1)>600)continue;
+    const K=f==="liga"?+e.k.value:0;
+    if(K&&(v%2||v<=K))continue;
+    if(f==="liga"&&v*(K||v-1)/2*(has("g")?2:1)>600)continue;
     all.push(v);
   }
   const fresh=!e.c.options.length;choose(e.c,all,v=>v);if(fresh)e.c.value=16;if(!e.c.value)e.c.value=all[all.length-1];
@@ -472,7 +476,7 @@ function plan(){
   if(!q.length)q.push(2);
   choose(e.po,q,v=>v+" · "+phase(v));
   const po=f==="elim"?n:plus?+e.po.value:0,size=n/g;
-  const first=f==="elim"?(n/2)*(has(n===2?"f":"p")?2:1):g*size*(size-1)/2*(has("g")?2:1);
+  const K=f==="liga"?+e.k.value:0,first=K?n*K/2*(has("g")?2:1):f==="elim"?(n/2)*(has(n===2?"f":"p")?2:1):g*size*(size-1)/2*(has("g")?2:1);
   return {f,plus,n,g,po,first};
 }
 function wizard(){
@@ -561,12 +565,12 @@ function participants(t){
 function editT(t){
   closeWiz();const c=cfg[t],e=wz.elements,names=participants(t);ed=t;edNames=names.join("\n");
   e.n.value=t;e.f.value=c.f+(c.f!=="elim"&&c.po?"+":"");wizard();e.iv.value=((c.f!=="elim"&&c.iv?"g":"")+(c.poiv?"p":"")+(c.fiv?"f":""))||"0";
-  e.c.value=names.length;wizard();e.g.value=c.g;wizard();e.po.value=c.po;wizard();
+  e.k.value=c.k||0;e.uel.checked=!!c.uel;wizard();e.c.value=names.length;wizard();e.g.value=c.g;wizard();e.po.value=c.po;wizard();
   const old=v=>v===true?"elim":v||"no";e.ext.value=old(c.ext);e.pen.value=old(c.pen);e.names.value=edNames;
   wz.querySelector("h2").textContent="Editar torneo";$("mk").textContent="Guardar cambios";wz.hidden=false;wz.scrollIntoView();
 }
 const create=async()=>{
-  const e=wz.elements,t=e.n.value.trim(),{f,n,g,po}=plan();
+  const e=wz.elements,t=e.n.value.trim(),{f,n,g,po,plus}=plan();
   const bad=x=>{$("sum").textContent=x};
   if(!t||(t!==ed&&(tors.includes(t)||ms.some(m=>m.t===t))))return bad("Ese nombre de torneo ya existe o está vacío.");
   const typed=e.names.value.split("\n").map(x=>x.trim()).filter(Boolean);
@@ -574,11 +578,12 @@ const create=async()=>{
   const p=typed.map(x=>x.slice(0,30));
   for(let k=1;p.length<n;k++)if(!p.includes("Equipo "+k))p.push("Equipo "+k);
   if(new Set(p).size!==p.length)return bad("Hay nombres repetidos.");
-  const c={n:t,f,g,po,iv:e.iv.value.includes("g"),poiv:e.iv.value.includes("p"),fiv:e.iv.value.includes("f"),ext:e.ext.value,pen:e.pen.value};
+  const c={n:t,f,g,po,k:f==="liga"?+e.k.value:0,uel:f==="liga"&&plus&&e.uel.checked,iv:e.iv.value.includes("g"),poiv:e.iv.value.includes("p"),fiv:e.iv.value.includes("f"),ext:e.ext.value,pen:e.pen.value};
+  if(c.uel&&n<po+8)return bad("Para la Europa League hacen falta al menos "+(po+8)+" participantes.");
   const list=[];
   if(f==="elim")ties(t,list,Array.from({length:p.length/2},(_,i)=>[p[2*i],p[2*i+1]]),1,c);
   else for(let g=0;g<c.g;g++){
-    const pairs=schedule(p.filter((_,i)=>i%c.g===g)),label=f==="grupos"?"Grupo "+(g<26?String.fromCharCode(65+g):"Z"+(g-25)):"Liga",total=Math.max(...pairs.map(x=>x[2]));
+    const pairs=schedule(p.filter((_,i)=>i%c.g===g)).filter(x=>!c.k||x[2]<=c.k),label=f==="grupos"?"Grupo "+(g<26?String.fromCharCode(65+g):"Z"+(g-25)):"Liga",total=Math.max(...pairs.map(x=>x[2]));
     pairs.forEach(([a,b,j])=>list.push({t,a,b,f:label,j}));
     if(c.iv)pairs.forEach(([a,b,j])=>list.push({t,a:b,b:a,f:label,j:j+total}));
   }
@@ -586,7 +591,7 @@ const create=async()=>{
   const b=$("mk");
   if(ed){
     const o=cfg[ed],own=ms.filter(m=>m.t===ed),ko=own.some(m=>m.r);
-    const redo=o.f!==f||o.g!==g||(f!=="elim"&&!!o.iv!==c.iv)||participants(ed).length!==n||e.names.value.trim()!==edNames||(ko&&(o.po!==po||!!o.fiv!==c.fiv||!!o.poiv!==c.poiv));
+    const redo=o.f!==f||o.g!==g||(f!=="elim"&&!!o.iv!==c.iv)||(o.k||0)!==c.k||participants(ed).length!==n||e.names.value.trim()!==edNames||(ko&&(o.po!==po||!!o.fiv!==c.fiv||!!o.poiv!==c.poiv));
     if(redo&&!sure){sure=true;b.textContent="¿Seguro? Se borran los resultados";return bad("Este cambio vuelve a crear los partidos.")}
     b.disabled=true;
     try{
@@ -644,7 +649,15 @@ async function next(t){
   if(q.length<2)return say(r?"El torneo ya tiene campeón: "+q[0]:"No hay suficientes clasificados.");
   const list=[],half=q.length/2;
   ties(t,list,Array.from({length:half},(_,i)=>r?[q[2*i],q[2*i+1]]:[q[i],q[q.length-1-i]]),r+1,c);
-  try{await write(list);say("")}catch(e){fail()}
+  let extra=null;
+  if(!r&&c.uel){
+    const u=table(all).slice(c.po,c.po+8).map(x=>x.n),name=t+" · Europa League";
+    if(u.length===8&&!cfg[name]){
+      extra={...c,n:name,f:"elim",po:8,g:1,k:0,uel:false,iv:false};
+      ties(name,list,[0,1,2,3].map(i=>[u[i],u[7-i]]),1,extra);
+    }
+  }
+  try{await write(list);if(extra)await db.doc("torneos/"+slug(extra.n)).set(extra);say("")}catch(e){fail()}
 }
 (async()=>{
   const say=x=>$("msg").textContent=x;
