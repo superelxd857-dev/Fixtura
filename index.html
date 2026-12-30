@@ -94,6 +94,9 @@ header em{color:var(--cy)}
 :root{--ac:#3dffa6;--cy:#3fe6d0;--bg:#04102e;--pn:#0a1c3fd9;--ln:#1d3d63}
 body{background:linear-gradient(165deg,transparent 72%,#3dffa62e 72.3%,transparent 82%),linear-gradient(125deg,transparent 38%,#ffffff0d 38.2%,transparent 70%),linear-gradient(135deg,#071a52,#052b52 45%,#04504f 80%,#067a5b) fixed;background-attachment:fixed}
 .veil{background:linear-gradient(135deg,#0a1f66,#064a66 50%,#0a9a6c)}
+#wiz label{justify-content:flex-start;gap:8px}#wiz label>select,#wiz label>input{margin-left:auto}
+.help{flex:none;width:22px;height:22px;line-height:20px;border:1px solid var(--ac);border-radius:50%;color:var(--ac);text-align:center;font-size:.85rem;font-weight:700;cursor:pointer}
+.tip{padding:10px 12px;border:1px solid var(--ac);border-radius:10px;background:var(--bg);font-size:.9rem}
 </style>
 </head>
 <body>
@@ -513,6 +516,31 @@ function preset(){
   e.po.value=String(n>=20?16:n>=12?8:n>=6?4:2);e.uel.checked=n>=24;
 }
 wz.addEventListener("input",ev=>{if(["c","f"].includes(ev.target.name)){preset();wizard()}});
+const help={
+  f:"Cómo se juega el torneo. Liga: una sola tabla. Grupos: varias tablas. Eliminatoria: el que pierde queda afuera.",
+  iv:"En qué fases se juegan dos partidos entre los mismos equipos, uno de local y otro de visitante. En eliminatoria se suman los goles de ambos.",
+  ext:"Si un partido termina empatado, indica en qué fases se juega tiempo extra.",
+  pen:"Indica en qué fases se define por penales si sigue el empate.",
+  c:"Cuántos equipos o jugadores participan.",
+  k:"Cuántos partidos juega cada equipo en la tabla. Todos contra todos: contra cada rival. Fase de liga: solo esa cantidad, como en la Champions.",
+  uel:"Los 8 equipos que siguen después de los clasificados juegan un segundo torneo, la Europa League, desde cuartos.",
+  g:"En cuántos grupos se dividen los participantes.",
+  po:"Cuántos equipos pasan de la tabla a la eliminatoria."
+};
+wz.querySelectorAll("label").forEach(l=>{
+  const key=l.querySelector("select,input")?.name;if(!help[key])return;
+  const i=document.createElement("span");i.className="help";i.textContent="i";i.tabIndex=0;i.setAttribute("role","button");i.setAttribute("aria-label","Explicación");
+  const show=e=>{
+    e.preventDefault();
+    const open=l.nextElementSibling?.classList.contains("tip");
+    wz.querySelectorAll(".tip").forEach(t=>t.remove());
+    if(open)return;
+    const t=document.createElement("div");t.className="tip";t.textContent=help[key];t.onclick=()=>t.remove();l.after(t);
+  };
+  i.onclick=show;i.onkeydown=e=>{if(e.key==="Enter"||e.key===" ")show(e)};
+  l.prepend(i);
+});
+wz.addEventListener("input",()=>wz.querySelectorAll(".tip").forEach(t=>t.remove()));
 wz.oninput=()=>{$("drawn").replaceChildren();if(sure){sure=false;$("mk").textContent="Guardar cambios"}wizard()};
 $("draw").onclick=()=>{
   const {f,n,g}=plan(),box=wz.elements.names;
