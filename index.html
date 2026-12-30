@@ -156,9 +156,9 @@ const done=m=>(m.st||"f")==="f",when=m=>m.d?m.d.slice(8)+"/"+m.d.slice(5,7):"";
 let view=null,stats=null,real=false,sub="",busy=false;
 function open_(id){view=id;draft=null;stats=null;render();scrollTo(0,0)}
 function goTor(n){if(ed)closeWiz();tor=n;view=null;sub="";draft=null;render()}
-function row(m){
-  if(draft&&draft.id===m.id){editor($("list"));return}
-  const st=m.st||"f",r=el("div","",$("list"),"m");r.dataset.go=1;
+function row(m,box=$("list")){
+  if(draft&&draft.id===m.id){editor(box);return}
+  const st=m.st||"f",r=el("div","",box,"m");r.dataset.go=1;
   r.onclick=e=>{if(!e.target.closest("button"))open_(m.id)};
   el("small",st==="v"?"EN VIVO":st==="f"?"FINAL":(m.d?(m.d<iso(0)?"Vencido ":"Hasta ")+dayName(m.d)+" "+(m.h||""):"Sin fecha"),r,st==="v"?"v":"");
   team(m.a,r,true);el("b",st==="p"?"-":m.ga+" - "+m.gb+(m.pa||m.pb?" ("+m.pa+"-"+m.pb+" p)":"")+(m.ex?" TE":""),r);team(m.b,r);
@@ -171,7 +171,22 @@ function standings(parent,title,list,only){
   const tb=el("table","",parent),head=el("tr","",tb);["#","Equipo","PJ","DG","Pts"].forEach(h=>el("th",h,head));
   table(list).forEach((r,i)=>{
     if(only&&!only.includes(r.n))return;
-    const tr=el("tr","",tb);el("td",i+1,tr);team(r.n,el("td","",tr));[r.pj,r.dg,r.p].forEach(v=>el("td",v,tr));
+    const tr=el("tr","",tb),c=cfg[tor],z=el("td",i+1,tr);
+    if(c&&c.po&&c.g===1)z.style.boxShadow="inset 4px 0 "+(i<c.po?"var(--ac)":c.uel&&i<c.po+8?"#ff9f2e":"#d9434e");team(r.n,el("td","",tr));[r.pj,r.dg,r.p].forEach(v=>el("td",v,tr));
+  });
+}
+const fechas={};
+function jornada(box,list){
+  const md=matchdays(tor),all=[...new Set(list.map(m=>md.get(m.id)))].sort((a,b)=>a-b);
+  if(!all.length)return;
+  let n=fechas[tor];
+  if(!all.includes(n))n=all.find(x=>list.some(m=>md.get(m.id)===x&&!done(m)))||all[all.length-1];
+  const i=all.indexOf(n),bar=el("div","",box,"days"),go=d=>{fechas[tor]=all[i+d];render()};
+  btn("‹",bar,false,()=>go(-1)).disabled=i===0;el("b","Fecha "+n+" de "+all.length,bar);btn("›",bar,false,()=>go(1)).disabled=i===all.length-1;
+  let g="";
+  list.filter(m=>md.get(m.id)===n).sort((a,b)=>(a.f||"").localeCompare(b.f||"")||a.at-b.at).forEach(m=>{
+    if(m.f!=="Liga"&&m.f!==g)el("h2",g=m.f,box);
+    row(m,box);
   });
 }
 function tournament(box){
@@ -187,7 +202,8 @@ function tournament(box){
     try{await batch(own,m=>db.doc("partidos/"+m.id).delete(),"Borrando torneo…");await db.doc("torneos/"+slug(x.dataset.t)).delete();goTor("")}catch(e){fail()}
   });x.dataset.t=tor}
   if(admin&&ready(tor))btn("Generar siguiente ronda",box,true,()=>next(tor));
-  if(show==="gr")[...new Set(gr.map(m=>m.f||""))].sort().forEach(g=>standings(box,g&&g!=="Liga"?g:"Posiciones",gr.filter(m=>(m.f||"")===g)));
+  if(show==="gr")jornada(box,gr);
+  if(show==="gr")[...new Set(gr.map(m=>m.f||""))].sort().forEach(g=>{standings(box,g&&g!=="Liga"?g:"Posiciones",gr.filter(m=>(m.f||"")===g));if(c&&c.po&&c.g===1)el("small","Verde: eliminatoria"+(c.uel?" · Naranja: Europa League":"")+" · Rojo: eliminado",box)});
   else{
     const bk=el("div","",box,"bk");
     const last=Math.max(rounds,...ko.map(m=>m.r));
@@ -419,7 +435,7 @@ async function save(){
   if(!t||!a||!b||a===b){$("msg").textContent="Completa el torneo y dos equipos distintos.";return}
   try{
     for(const [n,img] of [[a,d.ia],[b,d.ib]])await db.doc("equipos/"+slug(n)).set({n,img});
-    const id=d.id||"p"+Date.now(),data={t,a,b,d:d.d,h:d.h,st:String(d.ga)!==""||String(d.gb)!==""?"f":"p",ga:parseInt(d.ga)||0,gb:parseInt(d.gb)||0,at:d.at||Date.now(),...(d.f?{f:d.f}:{}),...(d.r?{r:d.r,k:d.k}:{}),pa:parseInt(d.pa)||0,pb:parseInt(d.pb)||0,ex:!!d.ex,...(d.stats?{stats:d.stats}:{}),...(d.hide?{hide:true}:{})};
+    const id=d.id||"p"+Date.now(),data={t,a,b,d:d.d,h:d.h,st:String(d.ga)!==""||String(d.gb)!==""?"f":"p",ga:parseInt(d.ga)||0,gb:parseInt(d.gb)||0,at:d.at||Date.now(),...(d.f?{f:d.f}:{}),...(d.r?{r:d.r,k:d.k}:{}),pa:parseInt(d.pa)||0,pb:parseInt(d.pb)||0,ex:!!d.ex,...(d.stats?{stats:d.stats}:{}),...(d.hide?{hide:true}:{}),...(d.j?{j:d.j}:{})};
     await db.doc("partidos/"+id).set(data);
     const old=ms.find(m=>m.id===d.id);
     if(old){
@@ -464,11 +480,11 @@ function plan(){
     if(f==="elim"&&(v&(v-1)))continue;
     if(f==="grupos"&&![...Array(v).keys()].some(d=>d>1&&d<v&&v%d===0))continue;
     const K=f==="liga"?+e.k.value:0;
-    if(K&&(v%2||v<=K))continue;
     if(f==="liga"&&v*(K||v-1)/2*(has("g")?2:1)>600)continue;
     all.push(v);
   }
   const fresh=!e.c.options.length;choose(e.c,all,v=>v);if(fresh)e.c.value=16;if(!e.c.value)e.c.value=all[all.length-1];
+  if(+e.k.value&&(+e.c.value%2||+e.c.value<=+e.k.value))e.k.value="0";
   const n=+e.c.value,groups=[];for(let g=2;g<=n/2;g++)if(n%g===0&&g*(n/g)*(n/g-1)/2*(has("g")?2:1)<=600)groups.push(g);
   choose(e.g,groups,g=>g+" grupos de "+n/g);
   const g=f==="grupos"?+e.g.value:1,q=[];
@@ -491,6 +507,12 @@ function wizard(){
   wz.querySelector("[data-q]").hidden=!plus;
   $("sum").textContent="Se van a crear "+first+" partidos"+(plus?" y después la eliminación.":".");
 }
+function preset(){
+  const e=wz.elements,n=+e.c.value;if(e.f.value!=="liga+")return;
+  e.k.value=String(n%2||n<8?0:n>=20?8:n>=12?6:4);wizard();
+  e.po.value=String(n>=20?16:n>=12?8:n>=6?4:2);e.uel.checked=n>=24;
+}
+wz.addEventListener("input",ev=>{if(["c","f"].includes(ev.target.name)){preset();wizard()}});
 wz.oninput=()=>{$("drawn").replaceChildren();if(sure){sure=false;$("mk").textContent="Guardar cambios"}wizard()};
 $("draw").onclick=()=>{
   const {f,n,g}=plan(),box=wz.elements.names;
@@ -506,7 +528,7 @@ $("draw").onclick=()=>{
 function schedule(p){
   const q=p.length%2?[...p,null]:p,n=q.length,arr=[...q.filter((_,i)=>!(i%2)),...q.filter((_,i)=>i%2).reverse()],out=[];
   for(let r=1;r<n;r++){
-    for(let i=0;i<n/2;i++){const a=arr[i],b=arr[n-1-i];if(a!==null&&b!==null)out.push([a,b,r])}
+    for(let i=0;i<n/2;i++){const a=arr[i],b=arr[n-1-i];if(a!==null&&b!==null)out.push(r%2?[a,b,r]:[b,a,r])}
     arr.splice(1,0,arr.pop());
   }
   return out;
@@ -516,7 +538,7 @@ function matchdays(t){
   for(const f of new Set(base.map(m=>m.f))){
     const g=base.filter(m=>m.f===f),names=[...new Set(g.flatMap(m=>[m.a,m.b]))],plan_=schedule(names),total=Math.max(0,...plan_.map(x=>x[2])),seen={};
     const round=new Map(plan_.map(([a,b,r])=>[key(a,b),r]));
-    g.forEach(m=>{const k=key(m.a,m.b);out.set(m.id,(round.get(k)||1)+(seen[k]?total:0));seen[k]=true});
+    g.forEach(m=>{const k=key(m.a,m.b);out.set(m.id,m.j||(round.get(k)||1)+(seen[k]?total:0));seen[k]=true});
   }
   return out;
 }
@@ -587,7 +609,7 @@ const create=async()=>{
     pairs.forEach(([a,b,j])=>list.push({t,a,b,f:label,j}));
     if(c.iv)pairs.forEach(([a,b,j])=>list.push({t,a:b,b:a,f:label,j:j+total}));
   }
-  list.sort((x,y)=>(x.j||0)-(y.j||0));list.forEach(m=>delete m.j);
+  list.sort((x,y)=>(x.j||0)-(y.j||0));
   const b=$("mk");
   if(ed){
     const o=cfg[ed],own=ms.filter(m=>m.t===ed),ko=own.some(m=>m.r);
